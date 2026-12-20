@@ -2437,9 +2437,23 @@ def readAtom(line):
     newline = newline + string.rjust(words[size-i+2],8)
     newline = newline + string.rjust(words[size-i+3],6)
     newline = newline + string.rjust(words[size-i+4],6)
-    cmdstr = "%s(newline)" % record
-    obj = eval(cmdstr)
-    return obj
+    cls = RECORD_PARSERS.get(record)
+    if cls is None:
+        raise NameError(record)
+    return cls(newline)
+
+
+RECORD_PARSERS = {
+    cls.__name__: cls
+    for cls in (
+        END, MASTER, CONECT, ENDMDL, TER, SIGUIJ, ANISOU, SIGATM, HETATM,
+        ATOM, MODEL, TVECT, MTRIX3, MTRIX2, MTRIX1, SCALE3, SCALE2, SCALE1,
+        ORIGX2, ORIGX3, ORIGX1, CRYST1, SITE, CISPEP, SLTBRG, HYDBND, LINK,
+        SSBOND, TURN, SHEET, HELIX, FORMUL, HETSYN, HETNAM, HET, MODRES,
+        SEQRES, SEQADV, DBREF, REMARK, JRNL, SPRSDE, REVDAT, AUTHOR, EXPDTA,
+        KEYWDS, SOURCE, COMPND, CAVEAT, TITLE, OBSLTE, HEADER,
+    )
+}
 
 def readPDB(file):
     """ Parse PDB-format data into array of Atom objects.
@@ -2462,9 +2476,12 @@ def readPDB(file):
         try:
             record = line[0:6].strip()
             if record not in errlist:
-                cmdstr = "%s(line)" % record
-                obj = eval(cmdstr)
-                pdblist.append(obj)
+                cls = RECORD_PARSERS.get(record)
+                if cls is None:
+                    errlist.append(record)
+                else:
+                    obj = cls(line)
+                    pdblist.append(obj)
         except NameError as details:
             errlist.append(record)
         except Exception as details:
