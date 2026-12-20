@@ -555,3 +555,19 @@ def test_read_triclinic_gro():
     np.testing.assert_almost_equal(M.boxes[-1].B / 10, [-0.151660337, 1.817797398, 0.000000000])
     np.testing.assert_almost_equal(M.boxes[-1].C / 10, [0.148010793, -0.149309580, 1.807615769])
 
+
+def test_read_pdb_ignores_arbitrary_record_names(localizer):
+    marker = os.path.abspath("pdb_eval_poc.txt")
+    pdb_text = "\n".join([
+        "HEADER    WATER",
+        "exec  ;open(%r, 'w').write('pwned')" % marker,
+        "ATOM      1  O   HOH A   1       0.000   0.000   0.000  1.00  0.00           O",
+        "ATOM      2  H1  HOH A   1       0.957   0.000   0.000  1.00  0.00           H",
+        "ATOM      3  H2  HOH A   1      -0.240   0.927   0.000  1.00  0.00           H",
+        "END",
+    ]) + "\n"
+    with open("water_poc.pdb", "w") as f:
+        f.write(pdb_text)
+    M = geometric.molecule.Molecule("water_poc.pdb")
+    assert M.na == 3
+    assert not os.path.exists(marker)
