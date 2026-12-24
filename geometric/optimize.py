@@ -665,6 +665,19 @@ class Optimizer(object):
             if self.ForceRebuild:
                 # Force a rebuild of the coordinate system and skip the energy / gradient and evaluation steps.
                 if LastForce:
+                    # At the starting geometry, no step has changed the energy or coordinates.
+                    # Check convergence before attempting an unsupported constrained Cartesian step.
+                    if self.Iteration == 1 and self.IC.haveConstraints() and not (params.transition or params.irc):
+                        rms_gradient, max_gradient = self.calcGradNorm()
+                        if (rms_gradient < params.Convergence_grms and max_gradient < params.Convergence_gmax
+                                and self.IC.maxConstraintViolation(self.X) < params.Convergence_cmax
+                                and 0.0 < params.Convergence_energy and 0.0 < params.Convergence_drms
+                                and 0.0 < params.Convergence_dmax):
+                            self.Iteration -= 1
+                            self.writeProgress()
+                            logger.info("Converged! (Initial geometry satisfies convergence criteria)\n")
+                            self.state = OPT_STATE.CONVERGED
+                            return
                     logger.warning("\x1b[1;91mFailed twice in a row to rebuild the coordinate system; continuing in Cartesian coordinates\x1b[0m\n")
                 self.checkCoordinateSystem(recover=True, cartesian=LastForce)
                 logger.info("\x1b[1;93mSkipping optimization step\x1b[0m\n")
@@ -852,17 +865,20 @@ class Optimizer(object):
         return False, step_state
 
 
-    def evaluateStep(self):
-        ### At this point, the state should be NEEDS_EVALUATION
-        assert self.state == OPT_STATE.NEEDS_EVALUATION
-        # Shorthand for self.params
-        params = self.params
-        # Write current optimization trajectory to file
+    def writeProgress(self):
+        """Write the current optimization trajectory to the requested files."""
         if self.params.xyzout is not None: 
             self.progress.write(self.params.xyzout)
             if self.viz_rotations:
                 self.progress_with_r.write(os.path.splitext(self.params.xyzout)[0]+"_with_r.xyz")
         if self.params.qdata is not None: self.progress.write(self.params.qdata, ftype='qdata')
+
+    def evaluateStep(self):
+        ### At this point, the state should be NEEDS_EVALUATION
+        assert self.state == OPT_STATE.NEEDS_EVALUATION
+        # Shorthand for self.params
+        params = self.params
+        self.writeProgress()
         # Project out the degrees of freedom that are constrained
         rms_gradient, max_gradient = self.calcGradNorm()
         rms_displacement, max_displacement = calc_drms_dmax(self.X, self.Xprev)
@@ -1082,7 +1098,8 @@ class Optimizer(object):
         # If we want to save the Hessian used by the optimizer (in Cartesian coordinates)
         if self.params.write_cart_hess:
             # One last Hessian update before writing it out
-            self.UpdateHessian()
+            if self.Iteration > 0:
+                self.UpdateHessian()
             logger.info("Saving current approximate Hessian (Cartesian coordinates) to %s" % self.params.write_cart_hess)
             Hx = self.IC.calcHessCart(self.X, self.G, self.H)
             np.savetxt(self.params.write_cart_hess, Hx, fmt='% 14.10f')
