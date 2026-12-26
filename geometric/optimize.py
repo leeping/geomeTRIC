@@ -1287,14 +1287,20 @@ def run_optimizer(**kwargs):
             logger.info("Requested bond order-based connectivity but it is not available in the current engine\n")
         logger.info("Bonds will be generated from interatomic distances less than %.2f times sum of covalent radii\n" % M.top_settings['Fac'])
 
-    # TRIC IRC will fail when there is only one molecule due to the small Hessian eigenvalues.
-    if params.irc and len(M.molecules) == 1 and coordsys == 'tric':
-        coordsys = 'dlc'
-
-    CoordClass, connect, addcart = CoordSysDict[coordsys.lower()]
-
-    IC = CoordClass(M, build=True, connect=connect, addcart=addcart, constraints=Cons, cvals=CVals[0] if CVals is not None else None,
-                    conmethod=conmethod, rigid=rigid)
+    if params.irc and coordsys.lower() == 'tric':
+        IC = CoordClass(M, build=False, connect=connect, addcart=addcart, constraints=Cons, cvals=CVals[0] if CVals is not None else None,
+                        conmethod=conmethod, rigid=rigid)
+        # TRIC IRC will fail when there is only one fragment due to the small Hessian eigenvalues.
+        if len(IC.frags) == 1:
+            coordsys = 'dlc'
+            CoordClass, connect, addcart = CoordSysDict[coordsys]
+            IC = CoordClass(M, build=True, connect=connect, addcart=addcart, constraints=Cons, cvals=CVals[0] if CVals is not None else None,
+                            conmethod=conmethod, rigid=rigid)
+        else:
+            IC.build_dlc(coords)
+    else:
+        IC = CoordClass(M, build=True, connect=connect, addcart=addcart, constraints=Cons, cvals=CVals[0] if CVals is not None else None,
+                        conmethod=conmethod, rigid=rigid)
     
     #========================================#
     #| End internal coordinate system setup |#
