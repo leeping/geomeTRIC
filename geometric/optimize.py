@@ -669,10 +669,19 @@ class Optimizer(object):
                     # Check convergence before attempting an unsupported constrained Cartesian step.
                     if self.Iteration == 1 and self.IC.haveConstraints() and not (params.transition or params.irc):
                         rms_gradient, max_gradient = self.calcGradNorm()
-                        if (rms_gradient < params.Convergence_grms and max_gradient < params.Convergence_gmax
-                                and self.IC.maxConstraintViolation(self.X) < params.Convergence_cmax
-                                and 0.0 < params.Convergence_energy and 0.0 < params.Convergence_drms
-                                and 0.0 < params.Convergence_dmax):
+                        con_satisfied = self.IC.maxConstraintViolation(self.X) < params.Convergence_cmax
+                        converged_energy = 0.0 < params.Convergence_energy
+                        converged_grms = rms_gradient < params.Convergence_grms
+                        converged_gmax = max_gradient < params.Convergence_gmax
+                        converged_drms = 0.0 < params.Convergence_drms
+                        converged_dmax = 0.0 < params.Convergence_dmax
+                        converged_molpro_gmax = max_gradient < params.Convergence_molpro_gmax
+                        converged_molpro_dmax = 0.0 < params.Convergence_molpro_dmax
+                        criteria_met = (converged_energy and converged_grms and converged_gmax
+                                        and converged_drms and converged_dmax)
+                        qccnv_met = params.qccnv and converged_grms and (converged_drms or converged_energy)
+                        molcnv_met = params.molcnv and converged_molpro_gmax and (converged_molpro_dmax or converged_energy)
+                        if con_satisfied and (criteria_met or qccnv_met or molcnv_met):
                             self.Iteration -= 1
                             self.writeProgress()
                             logger.info("Converged! (Initial geometry satisfies convergence criteria)\n")

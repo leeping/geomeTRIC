@@ -16,7 +16,7 @@ localizer = addons.in_folder
 datad = addons.datad
 exampled = addons.exampled
 
-@pytest.mark.parametrize('criterion', [None, 'grms', 'gmax', 'cmax'])
+@pytest.mark.parametrize('criterion', [None, 'qccnv', 'molcnv', 'grms', 'gmax', 'cmax'])
 def test_constrained_cartesian_fallback(tmp_path, monkeypatch, caplog, criterion):
     """Recover an already converged starting geometry after two failed inverse iterations."""
     molecule = geometric.molecule.Molecule()
@@ -42,14 +42,19 @@ def test_constrained_cartesian_fallback(tmp_path, monkeypatch, caplog, criterion
         return displaced
 
     monkeypatch.setattr(type(IC), 'newCartesian', failed_inverse)
-    overrides = {'grms': {'convergence_grms': 9e-5}, 'gmax': {'convergence_gmax': 2e-4}}
+    overrides = {
+        'grms': {'convergence_grms': 9e-5},
+        'gmax': {'convergence_gmax': 2e-4},
+        'qccnv': {'qccnv': True, 'convergence_gmax': 2e-4},
+        'molcnv': {'molcnv': True, 'convergence_grms': 9e-5},
+    }
     xyzout = tmp_path / 'optim.xyz'
     hessout = tmp_path / 'hessian.txt'
     params = geometric.optimize.OptParams(xyzout=str(xyzout), write_cart_hess=str(hessout), **overrides.get(criterion, {}))
     optimizer = geometric.optimize.Optimizer(coords, molecule, IC, engine, str(tmp_path), params, print_info=False)
     caplog.set_level('INFO', logger=geometric.optimize.logger.name)
 
-    if criterion is None:
+    if criterion in (None, 'qccnv', 'molcnv'):
         progress = optimizer.optimizeGeometry()
         assert optimizer.state == geometric.optimize.OPT_STATE.CONVERGED
         assert optimizer.Iteration == 0
