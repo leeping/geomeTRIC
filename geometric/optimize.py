@@ -1288,8 +1288,11 @@ def run_optimizer(**kwargs):
         logger.info("Bonds will be generated from interatomic distances less than %.2f times sum of covalent radii\n" % M.top_settings['Fac'])
 
     # TRIC IRC will fail when there is only one molecule due to the small Hessian eigenvalues.
-    if params.irc and len(M.molecules) == 1 and coordsys == 'tric':
-        coordsys = 'dlc'
+    if params.irc and coordsys.lower() == 'tric':
+        if not hasattr(M, 'topology'):
+            M.build_topology(force_bonds=False)
+        if len(M.molecules) == 1:
+            coordsys = 'dlc'
 
     CoordClass, connect, addcart = CoordSysDict[coordsys.lower()]
 
